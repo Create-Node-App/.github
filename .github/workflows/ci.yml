@@ -1,0 +1,55 @@
+name: Org Standards & Assets CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify brand assets & profile links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check canonical brand assets
+        run: |
+          set -euo pipefail
+          required_files=(
+            "assets/cna-logo.svg"
+            "assets/cna-logo-512.png"
+            "assets/cna-logo-1024.png"
+            "assets/cna-icon.svg"
+            "assets/cna-icon-512.png"
+            "assets/cna-icon-1024.png"
+            "assets/cna-banner.svg"
+            "assets/cna-banner.png"
+            "assets/og-default.svg"
+            "assets/og-default.png"
+            "profile/README.md"
+          )
+          for f in "${required_files[@]}"; do
+            test -s "$f" || { echo "Missing or empty: $f"; exit 1; }
+          done
+          python3 - <<'PY'
+          import os, re, xml.etree.ElementTree as ET
+          for svg in ["assets/cna-logo.svg", "assets/cna-icon.svg", "assets/cna-banner.svg", "assets/og-default.svg"]:
+              ET.parse(svg)
+          for png in ["assets/cna-logo-512.png", "assets/cna-logo-1024.png", "assets/cna-icon-512.png", "assets/cna-icon-1024.png", "assets/cna-banner.png", "assets/og-default.png"]:
+              with open(png, "rb") as fp:
+                  assert fp.read(8) == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header: {png}"
+          readme = open("profile/README.md", encoding="utf-8").read()
+          for rel in re.findall(r'src="(\.\./assets/[^"]+)"', readme):
+              target = os.path.normpath(os.path.join("profile", rel))
+              assert os.path.isfile(target), f"Broken profile asset ref: {rel}"
+          print("All org brand assets and profile references verified.")
+          PY
